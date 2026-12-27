@@ -1,0 +1,98 @@
+import type { LiveOutputState, StudioSnapshot } from '../types';
+
+export const LIVE_STORAGE_KEY = 'stagedeck_live_state_v1';
+export const STUDIO_STORAGE_KEY = 'stagedeck_studio_v1';
+const CHANNEL_NAME = 'stagedeck_sync_channel_v1';
+
+let sharedChannel: BroadcastChannel | null = null;
+
+function getChannel(): BroadcastChannel | null {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
+    return null;
+  }
+  if (!sharedChannel) {
+    sharedChannel = new BroadcastChannel(CHANNEL_NAME);
+  }
+  return sharedChannel;
+}
+
+export function publishLiveState(state: LiveOutputState): void {
+  try {
+    localStorage.setItem(LIVE_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // quota or private browsing
+  }
+  try {
+    getChannel()?.postMessage({ type: 'LIVE_STATE', payload: state });
+  } catch {
+    // channel closed
+  }
+}
+
+export function readLiveState(): LiveOutputState | null {
+  try {
+    const raw = localStorage.getItem(LIVE_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as LiveOutputState) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeLiveState(onUpdate: (state: LiveOutputState) => void): () => void {
+  const ch = getChannel();
+  const handleMessage = (event: MessageEvent) => {
+    if (event.data?.type === 'LIVE_STATE' && event.data.payload) {
+      onUpdate(event.data.payload as LiveOutputState);
+    }
+  };
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === LIVE_STORAGE_KEY && event.newValue) {
+      try {
+        onUpdate(JSON.parse(event.newValue) as LiveOutputState);
+      } catch {
+        // ignore malformed json
+      }
+    }
+  };
+
+  ch?.addEventListener('message', handleMessage);
+  window.addEventListener('storage', handleStorage);
+  return () => {
+    ch?.removeEventListener('message', handleMessage);
+    window.removeEventListener('storage', handleStorage);
+  };
+}
+
+export function requestLiveSync(): void {
+  try {
+    getChannel()?.postMessage({ type: 'REQUEST_SYNC' });
+  } catch {
+    // ignore
+  }
+}
+
+export function subscribeSyncRequests(onRequest: () => void): () => void {
+  const ch = getChannel();
+  const handler = (event: MessageEvent) => {
+    if (event.data?.type === 'REQUEST_SYNC') onRequest();
+  };
+  ch?.addEventListener('message', handler);
+  return () => ch?.removeEventListener('message', handler);
+}
+
+export function saveStudioSnapshot(snapshot: StudioSnapshot): void {
+  try {
+    localStorage.setItem(STUDIO_STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadStudioSnapshot(): StudioSnapshot | null {
+  try {
+    const raw = localStorage.getItem(STUDIO_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as StudioSnapshot) : null;
+  } catch {
+    return null;
+  }
+}

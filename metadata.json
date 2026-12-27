@@ -1,0 +1,6 @@
+{
+  "name": "StageDeck",
+  "description": "Live presentation, lyric projection, scripture browser, and dual-screen stage confidence studio built for worship services and live events.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
