@@ -104,3 +104,111 @@ export function getViewUrl(view: 'output' | 'stage'): string {
   url.hash = '';
   return url.toString();
 }
+
+export type OutputTabCommand = 'CLOSE_OUTPUT' | 'OPEN_OUTPUT';
+const OUTPUT_CMD_KEY = 'stagedeck_output_cmd_v1';
+const OUTPUT_ALIVE_KEY = 'stagedeck_output_alive_v1';
+
+export function publishOutputCommand(cmd: OutputTabCommand): void {
+  const payload = { cmd, ts: Date.now() };
+  try {
+    localStorage.setItem(OUTPUT_CMD_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    getChannel()?.postMessage({ type: 'OUTPUT_CMD', payload });
+  } catch {
+    // ignore channel errors
+  }
+}
+
+export function subscribeOutputCommand(onCmd: (cmd: OutputTabCommand) => void): () => void {
+  const ch = getChannel();
+  const handleMessage = (event: MessageEvent) => {
+    if (event.data?.type === 'OUTPUT_CMD' && event.data.payload?.cmd) {
+      onCmd(event.data.payload.cmd as OutputTabCommand);
+    }
+  };
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === OUTPUT_CMD_KEY && event.newValue) {
+      try {
+        const parsed = JSON.parse(event.newValue) as { cmd?: OutputTabCommand };
+        if (parsed.cmd) onCmd(parsed.cmd);
+      } catch {
+        // ignore malformed
+      }
+    }
+  };
+  ch?.addEventListener('message', handleMessage);
+  window.addEventListener('storage', handleStorage);
+  return () => {
+    ch?.removeEventListener('message', handleMessage);
+    window.removeEventListener('storage', handleStorage);
+  };
+}
+
+export function announceOutputAlive(alive: boolean): void {
+  const payload = { alive, ts: Date.now() };
+  try {
+    if (alive) {
+      localStorage.setItem(OUTPUT_ALIVE_KEY, JSON.stringify(payload));
+    } else {
+      localStorage.removeItem(OUTPUT_ALIVE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    getChannel()?.postMessage({ type: 'OUTPUT_ALIVE', payload });
+  } catch {
+    // ignore
+  }
+}
+
+export function subscribeOutputAlive(onAlive: (alive: boolean, ts: number) => void): () => void {
+  const ch = getChannel();
+  const handleMessage = (event: MessageEvent) => {
+    if (event.data?.type === 'OUTPUT_ALIVE' && event.data.payload) {
+      const { alive, ts } = event.data.payload as { alive: boolean; ts: number };
+      onAlive(Boolean(alive), typeof ts === 'number' ? ts : Date.now());
+    }
+  };
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === OUTPUT_ALIVE_KEY) {
+      if (!event.newValue) {
+        onAlive(false, 0);
+      } else {
+        try {
+          const parsed = JSON.parse(event.newValue) as { alive: boolean; ts: number };
+          onAlive(Boolean(parsed.alive), parsed.ts || Date.now());
+        } catch {
+          // ignore
+        }
+      }
+    }
+  };
+  ch?.addEventListener('message', handleMessage);
+  window.addEventListener('storage', handleStorage);
+  return () => {
+    ch?.removeEventListener('message', handleMessage);
+    window.removeEventListener('storage', handleStorage);
+  };
+}
+
+export function pingOutputStatus(): void {
+  try {
+    getChannel()?.postMessage({ type: 'PING_OUTPUT' });
+  } catch {
+    // ignore
+  }
+}
+
+export function subscribeOutputPing(onPing: () => void): () => void {
+  const ch = getChannel();
+  const handler = (event: MessageEvent) => {
+    if (event.data?.type === 'PING_OUTPUT') onPing();
+  };
+  ch?.addEventListener('message', handler);
+  return () => ch?.removeEventListener('message', handler);
+}

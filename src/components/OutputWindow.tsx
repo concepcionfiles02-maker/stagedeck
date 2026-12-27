@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import type { LiveOutputState } from '../types';
-import { readLiveState, requestLiveSync, subscribeLiveState } from '../utils/sync';
+import {
+  announceOutputAlive,
+  readLiveState,
+  requestLiveSync,
+  subscribeLiveState,
+  subscribeOutputCommand,
+  subscribeOutputPing,
+} from '../utils/sync';
 import { SlideCanvas } from './SlideCanvas';
 import { INITIAL_SNAPSHOT } from '../data/seeds';
 
@@ -12,16 +19,53 @@ interface OutputWindowProps {
 export const OutputWindow: React.FC<OutputWindowProps> = ({ overrideLive, embedded = false }) => {
   const [syncedLive, setSyncedLive] = useState<LiveOutputState | null>(() => readLiveState());
   const [hintVisible, setHintVisible] = useState(!embedded);
+  const [closedByOperator, setClosedByOperator] = useState(false);
 
   useEffect(() => {
     if (embedded) return;
     document.title = 'StageDeck — Audience Output';
-    const unsubscribe = subscribeLiveState((next) => setSyncedLive(next));
+    const unsubscribeLive = subscribeLiveState((next) => setSyncedLive(next));
     requestLiveSync();
+
+    announceOutputAlive(true);
+    const heartbeat = window.setInterval(() => {
+      announceOutputAlive(true);
+    }, 2000);
+
+    const unsubscribePing = subscribeOutputPing(() => {
+      announceOutputAlive(true);
+    });
+
+    const unsubscribeCmd = subscribeOutputCommand((cmd) => {
+      if (cmd === 'CLOSE_OUTPUT') {
+        announceOutputAlive(false);
+        setClosedByOperator(true);
+        try {
+          window.close();
+        } catch {
+          // Browser may disallow closing tabs not opened via script
+        }
+      } else if (cmd === 'OPEN_OUTPUT') {
+        setClosedByOperator(false);
+        announceOutputAlive(true);
+        requestLiveSync();
+      }
+    });
+
+    const handleUnload = () => announceOutputAlive(false);
+    window.addEventListener('beforeunload', handleUnload);
+    window.addEventListener('pagehide', handleUnload);
+
     const timer = window.setTimeout(() => setHintVisible(false), 3500);
     return () => {
-      unsubscribe();
+      unsubscribeLive();
+      unsubscribePing();
+      unsubscribeCmd();
+      window.clearInterval(heartbeat);
       window.clearTimeout(timer);
+      window.removeEventListener('beforeunload', handleUnload);
+      window.removeEventListener('pagehide', handleUnload);
+      announceOutputAlive(false);
     };
   }, [embedded]);
 
@@ -34,6 +78,27 @@ export const OutputWindow: React.FC<OutputWindowProps> = ({ overrideLive, embedd
       document.exitFullscreen?.().catch(() => {});
     }
   };
+
+  if (closedByOperator) {
+    return (
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-black text-neutral-400 p-6 text-center">
+        <p className="font-display text-lg font-semibold text-neutral-200">Output Closed</p>
+        <p className="mt-1.5 text-xs text-neutral-500">
+          You can close this tab or click Output in the operator console to resume.
+        </p>
+        <button
+          onClick={() => {
+            setClosedByOperator(false);
+            announceOutputAlive(true);
+            requestLiveSync();
+          }}
+          className="mt-4 h-8 px-4 rounded bg-[#E5A00D] hover:bg-[#F0AF24] text-[#0B0D11] text-xs font-semibold transition-colors"
+        >
+          Resume Output
+        </button>
+      </div>
+    );
+  }
 
   if (!live) {
     return (

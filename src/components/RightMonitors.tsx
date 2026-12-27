@@ -58,7 +58,9 @@ interface RightMonitorsProps {
   onUpdateStrobe: (patch: Partial<StrobeConfig>) => void;
   onTriggerBlinder: () => void;
   onOpenFxTab: () => void;
+  outputTabOpen?: boolean;
   onOpenOutputWindow: () => void;
+  onCloseOutputWindow?: () => void;
   onOpenStageWindow: () => void;
 }
 
@@ -101,7 +103,9 @@ export const RightMonitors: React.FC<RightMonitorsProps> = ({
   onUpdateStrobe,
   onTriggerBlinder,
   onOpenFxTab,
+  outputTabOpen = false,
   onOpenOutputWindow,
+  onCloseOutputWindow,
   onOpenStageWindow,
 }) => {
   const isOnAir =
@@ -142,17 +146,27 @@ export const RightMonitors: React.FC<RightMonitorsProps> = ({
             >
               <Grid2x2 className="h-3.5 w-3.5" />
             </button>
-            <a
-              href={getViewUrl('output')}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onOpenOutputWindow}
-              title="Open separate Audience Output window"
-              className="flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium text-neutral-300 bg-white/[0.06] hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
-            >
-              <Tv className="h-3 w-3" />
-              Pop Out
-            </a>
+            {outputTabOpen ? (
+              <button
+                onClick={onCloseOutputWindow}
+                title="Close separate Audience Output tab"
+                className="flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-medium text-white bg-[#E5484D] hover:bg-[#DC3D43] transition-colors whitespace-nowrap shrink-0"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                Close Out
+              </button>
+            ) : (
+              <a
+                href={getViewUrl('output')}
+                target="stagedeck_output"
+                onClick={onOpenOutputWindow}
+                title="Open separate Audience Output window"
+                className="flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium text-neutral-300 bg-white/[0.06] hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
+              >
+                <Tv className="h-3 w-3" />
+                Pop Out
+              </a>
+            )}
           </div>
         </div>
 

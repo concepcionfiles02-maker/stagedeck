@@ -55,8 +55,11 @@ import { deleteMediaBlob, saveMediaBlob } from './utils/mediaDb';
 import {
   getViewUrl,
   loadStudioSnapshot,
+  pingOutputStatus,
   publishLiveState,
+  publishOutputCommand,
   saveStudioSnapshot,
+  subscribeOutputAlive,
   subscribeSyncRequests,
 } from './utils/sync';
 
@@ -153,6 +156,8 @@ function OperatorConsole() {
   const [autoAdvancePaused, setAutoAdvancePaused] = useState(false);
   const [fullscreenMode, setFullscreenMode] = useState<'output' | 'stage' | null>(null);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [outputTabOpen, setOutputTabOpen] = useState(false);
+  const lastOutputAliveRef = useRef<number>(0);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
   const [creatingLineup, setCreatingLineup] = useState(false);
@@ -243,6 +248,30 @@ function OperatorConsole() {
     return subscribeSyncRequests(() => {
       publishLiveState(liveRef.current);
     });
+  }, []);
+
+  // Track whether the separate Audience Output tab is currently open
+  useEffect(() => {
+    const unsubscribe = subscribeOutputAlive((alive, ts) => {
+      if (alive) {
+        lastOutputAliveRef.current = ts || Date.now();
+        setOutputTabOpen(true);
+      } else {
+        lastOutputAliveRef.current = 0;
+        setOutputTabOpen(false);
+      }
+    });
+    pingOutputStatus();
+    const watchdog = window.setInterval(() => {
+      if (lastOutputAliveRef.current > 0 && Date.now() - lastOutputAliveRef.current > 15000) {
+        lastOutputAliveRef.current = 0;
+        setOutputTabOpen(false);
+      }
+    }, 3000);
+    return () => {
+      unsubscribe();
+      window.clearInterval(watchdog);
+    };
   }, []);
 
   // Keep live timer/stageConfig/logo/transition/mask synced when studio config changes
@@ -406,7 +435,15 @@ function OperatorConsole() {
   // Publish fresh live state right before a dedicated Audience Output / Stage Monitor tab opens
   const syncBeforePopOut = useCallback(() => {
     publishLiveState(liveRef.current);
+    publishOutputCommand('OPEN_OUTPUT');
   }, []);
+
+  const handleCloseOutputTab = useCallback(() => {
+    publishOutputCommand('CLOSE_OUTPUT');
+    lastOutputAliveRef.current = 0;
+    setOutputTabOpen(false);
+    notify('Output tab closed');
+  }, [notify]);
 
   const openOutputWindow = useCallback(() => {
     setFullscreenMode('output');
@@ -959,17 +996,27 @@ function OperatorConsole() {
             <Settings className="h-3.5 w-3.5 text-[#E5A00D]" />
             <span className="hidden sm:inline">Save</span>
           </button>
-          <a
-            href={getViewUrl('output')}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={syncBeforePopOut}
-            title="Open separate Audience Output window (no operator UI)"
-            className="flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-[#E5A00D] hover:bg-[#F0AF24] text-[#0B0D11] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-          >
-            <Tv className="h-3.5 w-3.5" />
-            Output
-          </a>
+          {outputTabOpen ? (
+            <button
+              onClick={handleCloseOutputTab}
+              title="Close the separate Audience Output tab"
+              className="flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-[#E5484D] hover:bg-[#DC3D43] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
+              Close Output
+            </button>
+          ) : (
+            <a
+              href={getViewUrl('output')}
+              target="stagedeck_output"
+              onClick={syncBeforePopOut}
+              title="Open separate Audience Output tab (no operator UI)"
+              className="flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-[#E5A00D] hover:bg-[#F0AF24] text-[#0B0D11] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              <Tv className="h-3.5 w-3.5" />
+              Output
+            </a>
+          )}
         </div>
       </header>
 
@@ -1650,7 +1697,9 @@ function OperatorConsole() {
             setDrawerTab('fx');
             setDrawerOpen(true);
           }}
+          outputTabOpen={outputTabOpen}
           onOpenOutputWindow={syncBeforePopOut}
+          onCloseOutputWindow={handleCloseOutputTab}
           onOpenStageWindow={syncBeforePopOut}
         />
       </div>
