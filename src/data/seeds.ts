@@ -9,12 +9,14 @@ import type {
   ThemePreset,
 } from '../types';
 
+const BASE_URL = import.meta.env.BASE_URL;
+
 export const GENERATED_BACKDROPS = {
-  amberHorizon: '/src/assets/images/backdrop_amber_horizon_1798350415094.jpg',
-  emeraldAurora: '/src/assets/images/backdrop_emerald_aurora_1798350418630.jpg',
-  crimsonDusk: '/src/assets/images/backdrop_crimson_dusk_1798350419319.jpg',
-  cathedralRays: '/src/assets/images/backdrop_cathedral_rays_1798350419008.jpg',
-  indigoCosmos: '/src/assets/images/backdrop_indigo_cosmos_1798350419367.jpg',
+  amberHorizon: `${BASE_URL}src/assets/images/backdrop_amber_horizon_1798350415094.jpg`,
+  emeraldAurora: `${BASE_URL}src/assets/images/backdrop_emerald_aurora_1798350418630.jpg`,
+  crimsonDusk: `${BASE_URL}src/assets/images/backdrop_crimson_dusk_1798350419319.jpg`,
+  cathedralRays: `${BASE_URL}src/assets/images/backdrop_cathedral_rays_1798350419008.jpg`,
+  indigoCosmos: `${BASE_URL}src/assets/images/backdrop_indigo_cosmos_1798350419367.jpg`,
 };
 
 export const INITIAL_MEDIA: MediaAsset[] = [
