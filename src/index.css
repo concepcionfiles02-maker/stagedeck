@@ -332,6 +332,46 @@ body,
   will-change: transform;
 }
 
+@keyframes sd-star-twinkle {
+  0%, 100% {
+    opacity: 0.48;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+.sd-twinkle {
+  animation: sd-star-twinkle 7s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.sd-twinkle-fast {
+  animation: sd-star-twinkle 3.8s ease-in-out -1.4s infinite;
+  will-change: opacity;
+}
+
+.sd-twinkle-slow {
+  animation: sd-star-twinkle 9.5s ease-in-out -3.2s infinite;
+  will-change: opacity;
+}
+
+@keyframes sd-sparkle-pulse {
+  0%, 100% {
+    opacity: 0.16;
+    transform: translate(-50%, -50%) scale(0.55);
+  }
+  50% {
+    opacity: 0.98;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+}
+
+.sd-sparkle-glint {
+  animation: sd-sparkle-pulse 3.8s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
 .sd-gpu-layer {
   will-change: transform, opacity, filter;
   backface-visibility: hidden;
@@ -580,6 +620,10 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .sd-motion-a,
   .sd-motion-b,
+  .sd-twinkle,
+  .sd-twinkle-fast,
+  .sd-twinkle-slow,
+  .sd-sparkle-glint,
   .sd-trans-fade,
   .sd-exit-fade,
   .sd-trans-zoom,

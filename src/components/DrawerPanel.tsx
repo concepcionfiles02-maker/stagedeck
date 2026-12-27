@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
   BookOpen,
   ChevronDown,
   ChevronUp,
@@ -13,6 +16,7 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  Type,
   Upload,
   FileText,
   Radio,
@@ -26,9 +30,11 @@ import {
 } from '../data/scripture';
 import type {
   DrawerTab,
+  FontFamilyChoice,
   MediaAsset,
   OverlayPreset,
   ShowItem,
+  SlideStyle,
   StrobeConfig,
   StrobeMode,
   StudioTimer,
@@ -63,6 +69,8 @@ interface DrawerPanelProps {
   onToggleTimerOutput: (timerId: string) => void;
   onAddTimer: (name: string, mode: 'countdown' | 'countup', minutes: number) => void;
   onApplyThemeToShow: (themeId: string) => void;
+  onUpdateThemeStyle: (themeId: string, patch: Partial<SlideStyle>) => void;
+  onResetThemeStyle: (themeId: string) => void;
   onGoLiveScripture: (verses: ScriptureVerse[]) => void;
   onAddScriptureToService: (verses: ScriptureVerse[]) => void;
   strobe: StrobeConfig;
@@ -91,6 +99,31 @@ const TABS: { id: DrawerTab; label: string; icon: React.ReactNode }[] = [
   { id: 'themes', label: 'Themes', icon: <Palette className="h-3.5 w-3.5" /> },
 ];
 
+const THEME_FONTS: { id: FontFamilyChoice; label: string }[] = [
+  { id: 'display', label: 'Display' },
+  { id: 'sans', label: 'Sans' },
+  { id: 'serif', label: 'Serif' },
+  { id: 'mono', label: 'Mono' },
+];
+
+const FONT_PREVIEW_MAP: Record<FontFamilyChoice, string> = {
+  display: '"Plus Jakarta Sans", system-ui, sans-serif',
+  sans: '"DM Sans", system-ui, sans-serif',
+  serif: '"Fraunces", Georgia, serif',
+  mono: '"JetBrains Mono", ui-monospace, monospace',
+};
+
+const TEXT_COLOR_SWATCHES: { hex: string; label: string }[] = [
+  { hex: '#FFFFFF', label: 'Pure White' },
+  { hex: '#F6EEDD', label: 'Warm Gold' },
+  { hex: '#FACC15', label: 'Bright Amber' },
+  { hex: '#93C5FD', label: 'Sky Blue' },
+  { hex: '#E9D5FF', label: 'Lavender' },
+  { hex: '#A7F3D0', label: 'Soft Mint' },
+  { hex: '#FBCFE8', label: 'Rose Pink' },
+  { hex: '#FCA5A5', label: 'Warm Coral' },
+];
+
 export const DrawerPanel: React.FC<DrawerPanelProps> = ({
   open,
   onToggleOpen,
@@ -117,6 +150,8 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = ({
   onToggleTimerOutput,
   onAddTimer,
   onApplyThemeToShow,
+  onUpdateThemeStyle,
+  onResetThemeStyle,
   onGoLiveScripture,
   onAddScriptureToService,
   strobe,
@@ -651,62 +686,264 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = ({
           )}
 
           {/* THEMES TAB */}
-          {activeTab === 'themes' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-              {themes.map((theme) => {
-                const isActive = activeShowThemeId === theme.id;
-                return (
-                  <button
-                    key={theme.id}
-                    onClick={() => onApplyThemeToShow(theme.id)}
-                    className={`text-left p-3 rounded-md border transition-colors flex flex-col justify-between ${
-                      isActive
-                        ? 'bg-[#E5A00D]/12 border-[#E5A00D]'
-                        : 'bg-[#171B23] border-white/[0.08] hover:border-white/25'
-                    }`}
-                  >
-                    <div
-                      className="h-16 w-full rounded bg-gradient-to-br from-[#1C2130] to-[#0B0D11] border border-white/[0.06] flex px-3 py-2 mb-2.5"
-                      style={{
-                        alignItems:
-                          theme.style.verticalAlign === 'bottom'
-                            ? 'flex-end'
-                            : theme.style.verticalAlign === 'top'
-                            ? 'flex-start'
-                            : 'center',
-                        justifyContent:
-                          theme.style.textAlign === 'left'
-                            ? 'flex-start'
-                            : theme.style.textAlign === 'right'
-                            ? 'flex-end'
-                            : 'center',
-                      }}
-                    >
-                      <span
-                        className="text-sm leading-tight"
-                        style={{
-                          fontFamily:
-                            theme.style.fontFamily === 'serif'
-                              ? 'Fraunces, Georgia, serif'
-                              : 'Plus Jakarta Sans, system-ui, sans-serif',
-                          fontWeight: theme.style.fontWeight,
-                          color: theme.style.color,
-                        }}
-                      >
-                        Abc Lyric
-                      </span>
-                    </div>
-                    <div>
-                      <div className="text-xs font-semibold text-white">{theme.name}</div>
-                      <div className="text-[11px] text-neutral-400 line-clamp-2 mt-0.5 leading-snug">
-                        {theme.description}
+          {activeTab === 'themes' && (() => {
+            const activeTheme =
+              themes.find((t) => t.id === activeShowThemeId) || themes[0];
+            return (
+              <div className="space-y-3">
+                {/* Two quick customization panels: Text & Color */}
+                {activeTheme && (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+                    {/* TEXT PANEL */}
+                    <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-md bg-[#171B23] border border-white/[0.08]">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#E5A00D] shrink-0 pr-1">
+                        <Type className="h-3.5 w-3.5" />
+                        <span>Text</span>
                       </div>
+
+                      <div className="flex items-center gap-0.5 p-0.5 rounded bg-[#0B0D11] border border-white/[0.07]">
+                        {THEME_FONTS.map((f) => (
+                          <button
+                            key={f.id}
+                            onClick={() =>
+                              onUpdateThemeStyle(activeTheme.id, { fontFamily: f.id })
+                            }
+                            className={`h-6 px-2 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
+                              activeTheme.style.fontFamily === f.id
+                                ? 'bg-[#1E232E] text-white'
+                                : 'text-neutral-500 hover:text-neutral-200'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center gap-0.5 p-0.5 rounded bg-[#0B0D11] border border-white/[0.07]">
+                        {([400, 600, 700] as const).map((w) => (
+                          <button
+                            key={w}
+                            onClick={() =>
+                              onUpdateThemeStyle(activeTheme.id, { fontWeight: w })
+                            }
+                            className={`h-6 px-1.5 rounded text-[11px] transition-colors ${
+                              activeTheme.style.fontWeight === w
+                                ? 'bg-[#1E232E] text-white font-semibold'
+                                : 'text-neutral-500 hover:text-neutral-200'
+                            }`}
+                          >
+                            {w === 400 ? 'Reg' : w === 600 ? 'Semi' : 'Bold'}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center gap-0.5 p-0.5 rounded bg-[#0B0D11] border border-white/[0.07]">
+                        {(
+                          [
+                            { id: 'left', icon: <AlignLeft className="h-3 w-3" /> },
+                            { id: 'center', icon: <AlignCenter className="h-3 w-3" /> },
+                            { id: 'right', icon: <AlignRight className="h-3 w-3" /> },
+                          ] as const
+                        ).map((a) => (
+                          <button
+                            key={a.id}
+                            onClick={() =>
+                              onUpdateThemeStyle(activeTheme.id, { textAlign: a.id })
+                            }
+                            title={`Align ${a.id}`}
+                            className={`h-6 w-6 flex items-center justify-center rounded transition-colors ${
+                              activeTheme.style.textAlign === a.id
+                                ? 'bg-[#1E232E] text-white'
+                                : 'text-neutral-500 hover:text-neutral-200'
+                            }`}
+                          >
+                            {a.icon}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
+                        <input
+                          type="range"
+                          min={40}
+                          max={120}
+                          step={2}
+                          value={activeTheme.style.fontSize}
+                          onChange={(e) =>
+                            onUpdateThemeStyle(activeTheme.id, {
+                              fontSize: Number(e.target.value),
+                            })
+                          }
+                          aria-label="Font size"
+                          className="w-16 accent-[#E5A00D] h-1 bg-white/15 rounded cursor-pointer"
+                        />
+                        <span className="font-mono tabular-nums text-neutral-200 w-7 text-right">
+                          {activeTheme.style.fontSize}
+                        </span>
+                      </div>
+
+                      <button
+                        onClick={() =>
+                          onUpdateThemeStyle(activeTheme.id, {
+                            textShadow: !activeTheme.style.textShadow,
+                          })
+                        }
+                        className={`h-6 px-2 rounded text-[11px] font-medium border transition-colors ${
+                          activeTheme.style.textShadow
+                            ? 'bg-white/10 border-white/20 text-white'
+                            : 'bg-transparent border-white/[0.07] text-neutral-500 hover:text-neutral-300'
+                        }`}
+                      >
+                        Shadow
+                      </button>
+
+                      <button
+                        onClick={() =>
+                          onUpdateThemeStyle(activeTheme.id, {
+                            textOutline: !activeTheme.style.textOutline,
+                          })
+                        }
+                        className={`h-6 px-2 rounded text-[11px] font-medium border transition-colors ${
+                          activeTheme.style.textOutline
+                            ? 'bg-white/10 border-white/20 text-white'
+                            : 'bg-transparent border-white/[0.07] text-neutral-500 hover:text-neutral-300'
+                        }`}
+                      >
+                        Outline
+                      </button>
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+
+                    {/* COLOR PANEL */}
+                    <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-md bg-[#171B23] border border-white/[0.08]">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#E5A00D] shrink-0 pr-1">
+                        <Palette className="h-3.5 w-3.5" />
+                        <span>Color</span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {TEXT_COLOR_SWATCHES.map((sw) => {
+                          const selected =
+                            activeTheme.style.color.toLowerCase() === sw.hex.toLowerCase();
+                          return (
+                            <button
+                              key={sw.hex}
+                              onClick={() =>
+                                onUpdateThemeStyle(activeTheme.id, { color: sw.hex })
+                              }
+                              title={sw.label}
+                              aria-label={`Set text color to ${sw.label}`}
+                              className={`h-6 w-6 rounded-full border transition-transform ${
+                                selected
+                                  ? 'scale-110 border-[#E5A00D] ring-2 ring-[#E5A00D]/50'
+                                  : 'border-white/20 hover:scale-105'
+                              }`}
+                              style={{ backgroundColor: sw.hex }}
+                            />
+                          );
+                        })}
+
+                        <label
+                          title="Custom text color"
+                          className="relative h-6 w-6 rounded-full overflow-hidden border border-white/25 cursor-pointer hover:scale-105 transition-transform shrink-0"
+                          style={{
+                            background:
+                              'conic-gradient(#f43f5e, #f59e0b, #22c55e, #3b82f6, #a855f7, #f43f5e)',
+                          }}
+                        >
+                          <input
+                            type="color"
+                            value={activeTheme.style.color}
+                            onChange={(e) =>
+                              onUpdateThemeStyle(activeTheme.id, {
+                                color: e.target.value.toUpperCase(),
+                              })
+                            }
+                            aria-label="Custom text color picker"
+                            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                          />
+                        </label>
+                      </div>
+
+                      <span className="font-mono text-[11px] text-neutral-300 uppercase tabular-nums px-1.5 py-0.5 rounded bg-[#0B0D11] border border-white/[0.07]">
+                        {activeTheme.style.color}
+                      </span>
+
+                      <button
+                        onClick={() => onResetThemeStyle(activeTheme.id)}
+                        title={`Reset “${activeTheme.name}” text & color`}
+                        className="ml-auto flex items-center gap-1 h-6 px-2 rounded bg-white/[0.05] hover:bg-white/[0.12] text-[11px] text-neutral-300 transition-colors whitespace-nowrap"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Theme Presets Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                  {themes.map((theme) => {
+                    const isActive = activeShowThemeId === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        onClick={() => onApplyThemeToShow(theme.id)}
+                        className={`text-left p-2.5 rounded-md border transition-colors flex flex-col justify-between ${
+                          isActive
+                            ? 'bg-[#E5A00D]/12 border-[#E5A00D]'
+                            : 'bg-[#171B23] border-white/[0.08] hover:border-white/25'
+                        }`}
+                      >
+                        <div
+                          className="h-14 w-full rounded bg-gradient-to-br from-[#1C2130] to-[#0B0D11] border border-white/[0.06] flex px-3 py-1.5 mb-2"
+                          style={{
+                            alignItems:
+                              theme.style.verticalAlign === 'bottom'
+                                ? 'flex-end'
+                                : theme.style.verticalAlign === 'top'
+                                ? 'flex-start'
+                                : 'center',
+                            justifyContent:
+                              theme.style.textAlign === 'left'
+                                ? 'flex-start'
+                                : theme.style.textAlign === 'right'
+                                ? 'flex-end'
+                                : 'center',
+                          }}
+                        >
+                          <span
+                            className="text-sm leading-tight"
+                            style={{
+                              fontFamily: FONT_PREVIEW_MAP[theme.style.fontFamily],
+                              fontWeight: theme.style.fontWeight,
+                              color: theme.style.color,
+                              textShadow: theme.style.textShadow
+                                ? '0 2px 8px rgba(0,0,0,0.85)'
+                                : undefined,
+                            }}
+                          >
+                            Abc Lyric
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="text-xs font-semibold text-white truncate">
+                            {theme.name}
+                          </div>
+                          <span
+                            className="h-2.5 w-2.5 rounded-full border border-white/25 shrink-0"
+                            style={{ backgroundColor: theme.style.color }}
+                          />
+                        </div>
+                        <div className="text-[11px] text-neutral-400 line-clamp-1 mt-0.5 leading-snug">
+                          {theme.description}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* CONCERT WHITE STROBES FX TAB */}
           {activeTab === 'fx' && (

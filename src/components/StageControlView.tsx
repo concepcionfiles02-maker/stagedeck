@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Download, Monitor, Send, Upload } from 'lucide-react';
+import { Download, Monitor, Save, Send, Upload } from 'lucide-react';
 import type { LiveOutputState, StageConfig } from '../types';
 
 interface StageControlViewProps {
@@ -7,6 +7,8 @@ interface StageControlViewProps {
   stageConfig: StageConfig;
   logoText: string;
   logoSubtext: string;
+  lastSavedAt: number | null;
+  onSaveNow: () => void;
   onUpdateStageConfig: (patch: Partial<StageConfig>) => void;
   onUpdateLogo: (text: string, subtext: string) => void;
   onOpenStageWindow: () => void;
@@ -27,6 +29,8 @@ export const StageControlView: React.FC<StageControlViewProps> = ({
   stageConfig,
   logoText,
   logoSubtext,
+  lastSavedAt,
+  onSaveNow,
   onUpdateStageConfig,
   onUpdateLogo,
   onOpenStageWindow,
@@ -209,9 +213,23 @@ export const StageControlView: React.FC<StageControlViewProps> = ({
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-white">Offline Service Backup</h3>
           <p className="text-xs text-neutral-400">
-            Everything saves automatically in your browser. Export a JSON file to transfer your service order to another booth computer.
+            Everything saves automatically in your browser
+            {lastSavedAt
+              ? ` · Last saved ${new Date(lastSavedAt).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                })}`
+              : ''}. Export a JSON file to transfer your service order to another booth computer.
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={onSaveNow}
+              className="flex items-center gap-1.5 h-8 px-3.5 rounded bg-[#E5A00D] hover:bg-[#F0AF24] text-[#0B0D11] text-xs font-semibold transition-colors"
+            >
+              <Save className="h-3.5 w-3.5" />
+              Save Now
+            </button>
             <button
               onClick={onExportBackup}
               className="flex items-center gap-1.5 h-8 px-3.5 rounded bg-[#171B23] hover:bg-[#1E232E] border border-white/[0.1] text-xs font-medium text-white transition-colors"

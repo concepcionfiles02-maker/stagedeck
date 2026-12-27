@@ -9,9 +9,11 @@ import {
   ArrowUp,
   BookOpen,
   ExternalLink,
+  GripVertical,
   Play,
   Plus,
   Search,
+  Settings,
   Trash2,
   Tv,
   Pause,
@@ -24,6 +26,7 @@ import { MaskStudioView } from './components/MaskStudioView';
 import { OutputWindow } from './components/OutputWindow';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { RightMonitors } from './components/RightMonitors';
+import { SettingsModal } from './components/SettingsModal';
 import { SlideCanvas } from './components/SlideCanvas';
 import { SlideEditorModal } from './components/SlideEditorModal';
 import { StageControlView } from './components/StageControlView';
@@ -92,10 +95,40 @@ function loadHydratedSnapshot(): StudioSnapshot {
       }),
     };
   });
+  // One-time backfill for newly added multicolor galaxy & purple starlight backgrounds
+  const mediaBackfills: Array<{ flag: string; ids: string[] }> = [
+    {
+      flag: 'stagedeck_galaxy_media_v1',
+      ids: ['img-prism-galaxy', 'img-aurora-nebula', 'motion-galaxy-prism'],
+    },
+    {
+      flag: 'stagedeck_purple_starlight_v1',
+      ids: ['img-purple-starlight', 'motion-purple-starlight'],
+    },
+  ];
+  let hydratedMedia = saved.media || INITIAL_SNAPSHOT.media;
+  try {
+    for (const batch of mediaBackfills) {
+      if (!localStorage.getItem(batch.flag)) {
+        const batchSet = new Set(batch.ids);
+        const existingIds = new Set(hydratedMedia.map((m) => m.id));
+        const additions = INITIAL_SNAPSHOT.media.filter(
+          (m) => batchSet.has(m.id) && !existingIds.has(m.id)
+        );
+        if (additions.length > 0) {
+          hydratedMedia = [...additions, ...hydratedMedia];
+        }
+        localStorage.setItem(batch.flag, '1');
+      }
+    }
+  } catch {
+    // Ignore storage quota/access issues
+  }
   return {
     ...INITIAL_SNAPSHOT,
     ...saved,
     shows: hydratedShows,
+    media: hydratedMedia,
     masks: Array.isArray(saved.masks) && saved.masks.length > 0 ? saved.masks : INITIAL_MASKS,
     activeMaskId: saved.activeMaskId ?? INITIAL_MASKS[0].id,
     maskEnabled: Boolean(saved.maskEnabled),
@@ -118,7 +151,14 @@ function OperatorConsole() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [autoAdvancePaused, setAutoAdvancePaused] = useState(false);
   const [fullscreenMode, setFullscreenMode] = useState<'output' | 'stage' | null>(null);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
+  const [creatingLineup, setCreatingLineup] = useState(false);
+  const [newLineupName, setNewLineupName] = useState('');
+  const [dragCueId, setDragCueId] = useState<string | null>(null);
+  const [dragOverCueId, setDragOverCueId] = useState<string | null>(null);
+  const [addCueShowId, setAddCueShowId] = useState('');
 
   // Full Scripture workspace view filters
   const [scriptureBook, setScriptureBook] = useState('Psalms');
@@ -189,6 +229,7 @@ function OperatorConsole() {
   // Persist studio snapshot offline
   useEffect(() => {
     saveStudioSnapshot(studio);
+    setLastSavedAt(Date.now());
   }, [studio]);
 
   // Broadcast live state to Audience Output & Stage Monitor windows
@@ -321,11 +362,19 @@ function OperatorConsole() {
       if (e.key === 'Escape') {
         setPaletteOpen(false);
         setNewShowModalOpen(false);
+        setSettingsModalOpen(false);
         setFullscreenMode(null);
         return;
       }
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || newShowModalOpen || paletteOpen) {
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        newShowModalOpen ||
+        paletteOpen ||
+        settingsModalOpen
+      ) {
         return;
       }
 
@@ -351,7 +400,7 @@ function OperatorConsole() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stepSlide, newShowModalOpen, paletteOpen]);
+  }, [stepSlide, newShowModalOpen, paletteOpen, settingsModalOpen, notify]);
 
   // Launch Audience Output or Stage Monitor inside the app (with new-tab link for dual monitors)
   const openOutputWindow = useCallback(() => {
@@ -418,6 +467,53 @@ function OperatorConsole() {
         return { ...p, items };
       }),
     }));
+  };
+
+  const handleReorderServiceItem = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    setStudio((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) => {
+        if (p.id !== prev.activeProjectId) return p;
+        const fromIdx = p.items.findIndex((i) => i.id === fromId);
+        const toIdx = p.items.findIndex((i) => i.id === toId);
+        if (fromIdx === -1 || toIdx === -1) return p;
+        const items = [...p.items];
+        const [moved] = items.splice(fromIdx, 1);
+        items.splice(toIdx, 0, moved);
+        return { ...p, items };
+      }),
+    }));
+  };
+
+  const handleCreateLineup = () => {
+    const clean = newLineupName.trim();
+    if (!clean) return;
+    const newId = uid('proj');
+    const dateLabel = new Date().toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    setStudio((prev) => ({
+      ...prev,
+      activeProjectId: newId,
+      projects: [...prev.projects, { id: newId, name: clean, dateLabel, items: [] }],
+    }));
+    setNewLineupName('');
+    setCreatingLineup(false);
+    notify(`Lineup “${clean}” created.`);
+  };
+
+  const handleDeleteActiveLineup = () => {
+    if (studio.projects.length <= 1) return;
+    const remaining = studio.projects.filter((p) => p.id !== studio.activeProjectId);
+    setStudio((prev) => ({
+      ...prev,
+      activeProjectId: remaining[0].id,
+      projects: remaining,
+    }));
+    notify('Lineup deleted.');
   };
 
   const handleApplyMediaBackground = (asset: MediaAsset) => {
@@ -545,6 +641,37 @@ function OperatorConsole() {
       revision: prev.revision + 1,
     }));
     notify(`Theme set to “${theme.name}”`);
+  };
+
+  const handleUpdateThemeStyle = (themeId: string, patch: Partial<SlideStyle>) => {
+    setStudio((prev) => ({
+      ...prev,
+      themes: prev.themes.map((t) =>
+        t.id === themeId ? { ...t, style: { ...t.style, ...patch } } : t
+      ),
+    }));
+    setLive((prev) => ({
+      ...prev,
+      activeStyle: { ...prev.activeStyle, ...patch },
+      publishedAt: Date.now(),
+    }));
+  };
+
+  const handleResetThemeStyle = (themeId: string) => {
+    const seed = INITIAL_SNAPSHOT.themes.find((t) => t.id === themeId);
+    if (!seed) return;
+    setStudio((prev) => ({
+      ...prev,
+      themes: prev.themes.map((t) =>
+        t.id === themeId ? { ...t, style: { ...seed.style } } : t
+      ),
+    }));
+    setLive((prev) => ({
+      ...prev,
+      activeStyle: { ...seed.style },
+      publishedAt: Date.now(),
+    }));
+    notify(`Reset “${seed.name}” text & color`);
   };
 
   const handleUpdateSlide = (slideId: string, patch: Partial<SlideItem>) => {
@@ -688,6 +815,21 @@ function OperatorConsole() {
     }));
   };
 
+  const handleSaveNow = () => {
+    saveStudioSnapshot(studio);
+    publishLiveState(liveRef.current);
+    setLastSavedAt(Date.now());
+    notify('All settings & shows saved.');
+  };
+
+  const handleResetDefaults = () => {
+    setStudio(INITIAL_SNAPSHOT);
+    setSelectedShowId(INITIAL_SNAPSHOT.shows[0]?.id || '');
+    saveStudioSnapshot(INITIAL_SNAPSHOT);
+    setLastSavedAt(Date.now());
+    notify('Settings restored to defaults.');
+  };
+
   const handleExportBackup = () => {
     const blob = new Blob([JSON.stringify(studio, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -757,9 +899,17 @@ function OperatorConsole() {
           ))}
         </nav>
 
-        {/* Zone 3: Install offline + primary Output action */}
+        {/* Zone 3: Install offline + Save/Settings + primary Output action */}
         <div className="flex items-center gap-2 shrink-0">
           <PWAInstallButton />
+          <button
+            onClick={() => setSettingsModalOpen(true)}
+            title="Save & Settings"
+            className="flex items-center gap-1.5 h-8 px-2.5 rounded-md bg-[#171B23] hover:bg-[#1E232E] border border-white/[0.1] text-xs font-medium text-neutral-200 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Settings className="h-3.5 w-3.5 text-[#E5A00D]" />
+            <span className="hidden sm:inline">Save</span>
+          </button>
           <button
             onClick={openOutputWindow}
             className="flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-[#E5A00D] hover:bg-[#F0AF24] text-[#0B0D11] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
@@ -772,62 +922,150 @@ function OperatorConsole() {
 
       {/* Main 3-Column Studio Body */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Left Sidebar: Service Order / Run of Show */}
-        <aside className="w-[244px] shrink-0 hidden md:flex flex-col border-r border-white/[0.07] bg-[#11141A]">
+        {/* Left Sidebar: Organized Lineup / Run of Show */}
+        <aside className="w-[262px] shrink-0 hidden md:flex flex-col border-r border-white/[0.07] bg-[#11141A]">
           <div className="p-3 border-b border-white/[0.07] space-y-2">
-            <select
-              value={studio.activeProjectId}
-              onChange={(e) => setStudio((p) => ({ ...p, activeProjectId: e.target.value }))}
-              aria-label="Select service order"
-              className="w-full h-8 rounded bg-[#171B23] border border-white/[0.09] px-2 text-xs font-medium text-white focus:outline-none focus:border-[#E5A00D]"
-            >
-              {studio.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+                Lineup
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setCreatingLineup((v) => !v)}
+                  className="flex items-center gap-1 h-6 px-2 rounded bg-[#171B23] hover:bg-[#1E232E] border border-white/[0.09] text-[10px] font-medium text-[#F6C453] transition-colors"
+                  title="Create new lineup"
+                >
+                  <Plus className="h-3 w-3" />
+                  New
+                </button>
+                {studio.projects.length > 1 && (
+                  <button
+                    onClick={handleDeleteActiveLineup}
+                    className="h-6 w-6 flex items-center justify-center rounded bg-[#171B23] hover:bg-[#E5484D]/20 border border-white/[0.09] text-neutral-500 hover:text-[#FF8589] transition-colors"
+                    title="Delete current lineup"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {creatingLineup ? (
+              <div className="flex items-center gap-1.5">
+                <input
+                  value={newLineupName}
+                  onChange={(e) => setNewLineupName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleCreateLineup();
+                    if (e.key === 'Escape') {
+                      setCreatingLineup(false);
+                      setNewLineupName('');
+                    }
+                  }}
+                  autoFocus
+                  placeholder="e.g. Sunday AM Worship"
+                  className="flex-1 min-w-0 h-8 rounded bg-[#0B0D11] border border-[#E5A00D]/60 px-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none"
+                />
+                <button
+                  onClick={handleCreateLineup}
+                  className="h-8 px-2.5 rounded bg-[#E5A00D] text-[#0B0D11] text-[11px] font-semibold shrink-0"
+                >
+                  Add
+                </button>
+              </div>
+            ) : (
+              <select
+                value={studio.activeProjectId}
+                onChange={(e) => setStudio((p) => ({ ...p, activeProjectId: e.target.value }))}
+                aria-label="Select lineup"
+                className="w-full h-8 rounded bg-[#171B23] border border-white/[0.09] px-2 text-xs font-medium text-white focus:outline-none focus:border-[#E5A00D]"
+              >
+                {studio.projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <div className="flex items-center justify-between text-[11px] text-neutral-500">
               <span className="truncate">{activeProject?.dateLabel}</span>
               <span className="font-mono tabular-nums shrink-0">
-                {activeProject?.items.length || 0} cues
+                {activeProject?.items.length || 0} in lineup
               </span>
             </div>
           </div>
 
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            {(!activeProject || activeProject.items.length === 0) && (
+              <div className="rounded-md border border-dashed border-white/[0.1] p-4 text-center text-[11px] text-neutral-500 leading-relaxed">
+                Empty lineup. Add a song, scripture, or presentation below to organize your slides.
+              </div>
+            )}
+
             {activeProject?.items.map((ref, idx) => {
               const show = studio.shows.find((s) => s.id === ref.showId);
               if (!show) return null;
               const isSelected = selectedShow?.id === show.id;
               const isLiveShow = live.activeShowId === show.id;
+              const isDragTarget = dragOverCueId === ref.id && dragCueId !== ref.id;
               return (
                 <div
                   key={ref.id}
+                  draggable
+                  onDragStart={() => setDragCueId(ref.id)}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (dragOverCueId !== ref.id) setDragOverCueId(ref.id);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverCueId === ref.id) setDragOverCueId(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragCueId) handleReorderServiceItem(dragCueId, ref.id);
+                    setDragCueId(null);
+                    setDragOverCueId(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragCueId(null);
+                    setDragOverCueId(null);
+                  }}
                   onClick={() => {
                     setSelectedShowId(show.id);
                     if (consoleTab !== 'edit') setConsoleTab('show');
                   }}
-                  className={`group rounded-md px-2.5 py-2 cursor-pointer border transition-colors ${
-                    isSelected
+                  onDoubleClick={() => {
+                    setSelectedShowId(show.id);
+                    if (show.slides[0]) fireSlide(show, show.slides[0]);
+                  }}
+                  className={`group rounded-md px-2 py-2 cursor-pointer border transition-colors ${
+                    isDragTarget
+                      ? 'border-[#E5A00D] bg-[#E5A00D]/10'
+                      : isSelected
                       ? 'bg-[#1B202B] border-white/[0.15]'
+                      : isLiveShow
+                      ? 'bg-[#1D1517] border-[#E5484D]/40'
                       : 'border-transparent hover:bg-white/[0.04]'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] text-neutral-500 tabular-nums w-4 shrink-0">
-                          {String(idx + 1).padStart(2, '0')}
-                        </span>
-                        <span className="text-xs font-medium text-white truncate">
-                          {show.title}
-                        </span>
-                      </div>
-                      <div className="pl-[22px] text-[11px] text-neutral-500 truncate mt-0.5 tabular-nums">
-                        {isLiveShow ? 'On Air · ' : ''}
-                        {show.category} · {show.slides.length} slides
-                        {show.key ? ` · ${show.key}` : ''}
+                  <div className="flex items-start justify-between gap-1.5">
+                    <div className="flex items-start gap-1 min-w-0">
+                      <GripVertical className="h-3.5 w-3.5 mt-0.5 text-neutral-600 group-hover:text-neutral-400 shrink-0 cursor-grab active:cursor-grabbing" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] text-[#E5A00D]/80 tabular-nums w-4 shrink-0">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="text-xs font-medium text-white truncate">
+                            {show.title}
+                          </span>
+                        </div>
+                        <div className="pl-[22px] text-[11px] text-neutral-500 truncate mt-0.5 tabular-nums">
+                          {isLiveShow ? 'Live · ' : ''}
+                          {show.category} · {show.slides.length} slides
+                          {show.key ? ` · ${show.key}` : ''}
+                        </div>
                       </div>
                     </div>
 
@@ -835,10 +1073,21 @@ function OperatorConsole() {
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
+                          setSelectedShowId(show.id);
+                          if (show.slides[0]) fireSlide(show, show.slides[0]);
+                        }}
+                        className="p-0.5 text-[#E5A00D] hover:text-[#F6C453]"
+                        title="Go live (first slide)"
+                      >
+                        <Play className="h-3 w-3" />
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
                           handleMoveServiceItem(ref.id, -1);
                         }}
                         className="p-0.5 text-neutral-500 hover:text-white"
-                        title="Move cue up"
+                        title="Move up"
                       >
                         <ArrowUp className="h-3 w-3" />
                       </button>
@@ -848,7 +1097,7 @@ function OperatorConsole() {
                           handleMoveServiceItem(ref.id, 1);
                         }}
                         className="p-0.5 text-neutral-500 hover:text-white"
-                        title="Move cue down"
+                        title="Move down"
                       >
                         <ArrowDown className="h-3 w-3" />
                       </button>
@@ -858,7 +1107,7 @@ function OperatorConsole() {
                           handleRemoveServiceItem(ref.id);
                         }}
                         className="p-0.5 text-neutral-500 hover:text-[#E5484D]"
-                        title="Remove from service"
+                        title="Remove from lineup"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
@@ -870,6 +1119,33 @@ function OperatorConsole() {
           </div>
 
           <div className="p-2.5 border-t border-white/[0.07] space-y-1.5">
+            {/* Quick Add existing show/song/scripture into active Lineup */}
+            <div className="flex items-center gap-1.5">
+              <select
+                value={addCueShowId}
+                onChange={(e) => setAddCueShowId(e.target.value)}
+                aria-label="Choose cue to add to lineup"
+                className="flex-1 min-w-0 h-8 rounded-md bg-[#0B0D11] border border-white/[0.09] px-2 text-[11px] text-neutral-200 focus:outline-none focus:border-[#E5A00D]"
+              >
+                <option value="">+ Add to lineup…</option>
+                {studio.shows.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() => {
+                  if (!addCueShowId) return;
+                  handleAddShowToService(addCueShowId);
+                  setAddCueShowId('');
+                }}
+                disabled={!addCueShowId}
+                className="h-8 px-2.5 rounded-md bg-[#E5A00D] disabled:opacity-40 text-[#0B0D11] text-[11px] font-semibold shrink-0 transition-opacity"
+              >
+                Add
+              </button>
+            </div>
             <button
               onClick={() => setNewShowModalOpen(true)}
               className="w-full flex items-center justify-center gap-1.5 h-8 rounded-md bg-[#171B23] hover:bg-[#1E232E] border border-white/[0.09] text-xs font-medium text-neutral-200 transition-colors"
@@ -1232,6 +1508,8 @@ function OperatorConsole() {
               stageConfig={studio.stageConfig}
               logoText={studio.logoText}
               logoSubtext={studio.logoSubtext}
+              lastSavedAt={lastSavedAt}
+              onSaveNow={handleSaveNow}
               onUpdateStageConfig={(patch: Partial<StageConfig>) =>
                 setStudio((p) => ({ ...p, stageConfig: { ...p.stageConfig, ...patch } }))
               }
@@ -1378,6 +1656,8 @@ function OperatorConsole() {
           }))
         }
         onApplyThemeToShow={handleApplyThemeToShow}
+        onUpdateThemeStyle={handleUpdateThemeStyle}
+        onResetThemeStyle={handleResetThemeStyle}
         onGoLiveScripture={handleGoLiveScripture}
         onAddScriptureToService={handleAddScriptureToService}
         strobe={studio.strobe}
@@ -1390,6 +1670,18 @@ function OperatorConsole() {
       />
 
       {/* Modals */}
+      <SettingsModal
+        open={settingsModalOpen}
+        studio={studio}
+        lastSavedAt={lastSavedAt}
+        onClose={() => setSettingsModalOpen(false)}
+        onUpdateStudio={(patch) => setStudio((p) => ({ ...p, ...patch }))}
+        onSaveNow={handleSaveNow}
+        onExportBackup={handleExportBackup}
+        onImportBackup={handleImportBackup}
+        onResetDefaults={handleResetDefaults}
+      />
+
       <SlideEditorModal
         open={newShowModalOpen}
         themes={studio.themes}

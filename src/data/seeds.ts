@@ -17,9 +17,33 @@ export const GENERATED_BACKDROPS = {
   crimsonDusk: `${BASE_URL}src/assets/images/backdrop_crimson_dusk_1798350419319.jpg`,
   cathedralRays: `${BASE_URL}src/assets/images/backdrop_cathedral_rays_1798350419008.jpg`,
   indigoCosmos: `${BASE_URL}src/assets/images/backdrop_indigo_cosmos_1798350419367.jpg`,
+  prismGalaxy: `${BASE_URL}src/assets/images/backdrop_prism_galaxy_1798359203117.jpg`,
+  auroraNebula: `${BASE_URL}src/assets/images/backdrop_aurora_nebula_1798359203902.jpg`,
+  purpleStarlight: `${BASE_URL}src/assets/images/backdrop_purple_starlight_1798359322837.jpg`,
 };
 
 export const INITIAL_MEDIA: MediaAsset[] = [
+  {
+    id: 'img-purple-starlight',
+    name: 'Purple Starlight',
+    kind: 'image',
+    src: GENERATED_BACKDROPS.purpleStarlight,
+    category: 'Stills',
+  },
+  {
+    id: 'img-prism-galaxy',
+    name: 'Prism Galaxy',
+    kind: 'image',
+    src: GENERATED_BACKDROPS.prismGalaxy,
+    category: 'Stills',
+  },
+  {
+    id: 'img-aurora-nebula',
+    name: 'Aurora Nebula',
+    kind: 'image',
+    src: GENERATED_BACKDROPS.auroraNebula,
+    category: 'Stills',
+  },
   {
     id: 'img-amber-horizon',
     name: 'Amber Horizon',
@@ -54,6 +78,20 @@ export const INITIAL_MEDIA: MediaAsset[] = [
     kind: 'image',
     src: GENERATED_BACKDROPS.crimsonDusk,
     category: 'Stills',
+  },
+  {
+    id: 'motion-purple-starlight',
+    name: 'Violet Starfield',
+    kind: 'motion',
+    src: 'purple-starlight',
+    category: 'Motion',
+  },
+  {
+    id: 'motion-galaxy-prism',
+    name: 'Galaxy Prism',
+    kind: 'motion',
+    src: 'galaxy-prism',
+    category: 'Motion',
   },
   {
     id: 'motion-aurora-drift',
