@@ -96,3 +96,11 @@ export function loadStudioSnapshot(): StudioSnapshot | null {
     return null;
   }
 }
+
+export function getViewUrl(view: 'output' | 'stage'): string {
+  if (typeof window === 'undefined') return `?view=${view}`;
+  const url = new URL(window.location.href);
+  url.search = `?view=${view}`;
+  url.hash = '';
+  return url.toString();
+}

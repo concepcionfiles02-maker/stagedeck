@@ -53,6 +53,7 @@ import { GROUP_COLORS, uid } from './utils/lyrics';
 import { transposeKeyName } from './utils/chords';
 import { deleteMediaBlob, saveMediaBlob } from './utils/mediaDb';
 import {
+  getViewUrl,
   loadStudioSnapshot,
   publishLiveState,
   saveStudioSnapshot,
@@ -63,8 +64,8 @@ function getInitialViewMode(): 'console' | 'output' | 'stage' {
   if (typeof window === 'undefined') return 'console';
   const params = new URLSearchParams(window.location.search);
   const view = params.get('view');
-  if (view === 'output') return 'output';
-  if (view === 'stage') return 'stage';
+  if (view === 'output' || window.location.hash === '#output') return 'output';
+  if (view === 'stage' || window.location.hash === '#stage') return 'stage';
   return 'console';
 }
 
@@ -402,7 +403,11 @@ function OperatorConsole() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [stepSlide, newShowModalOpen, paletteOpen, settingsModalOpen, notify]);
 
-  // Launch Audience Output or Stage Monitor inside the app (with new-tab link for dual monitors)
+  // Publish fresh live state right before a dedicated Audience Output / Stage Monitor tab opens
+  const syncBeforePopOut = useCallback(() => {
+    publishLiveState(liveRef.current);
+  }, []);
+
   const openOutputWindow = useCallback(() => {
     setFullscreenMode('output');
   }, []);
@@ -559,8 +564,52 @@ function OperatorConsole() {
   };
 
   const handleDeleteMedia = async (assetId: string) => {
-    await deleteMediaBlob(assetId);
+    const target = studio.media.find((m) => m.id === assetId);
+    if (target?.isUserUpload) {
+      await deleteMediaBlob(assetId);
+    }
     setStudio((prev) => ({ ...prev, media: prev.media.filter((m) => m.id !== assetId) }));
+    notify(target ? `Deleted “${target.name}”` : 'Media deleted');
+  };
+
+  const handleDeleteShow = (showId: string) => {
+    const target = studio.shows.find((s) => s.id === showId);
+    const remainingShows = studio.shows.filter((s) => s.id !== showId);
+    setStudio((prev) => ({
+      ...prev,
+      shows: prev.shows.filter((s) => s.id !== showId),
+      projects: prev.projects.map((p) => ({
+        ...p,
+        items: p.items.filter((i) => i.showId !== showId),
+      })),
+    }));
+    if (selectedShowId === showId) {
+      setSelectedShowId(remainingShows[0]?.id || '');
+    }
+    if (live.activeShowId === showId) {
+      setLive((prev) => ({
+        ...prev,
+        activeShowId: null,
+        activeSlideId: null,
+        activeSlide: null,
+        nextSlide: null,
+        slideIndex: 0,
+        slideCount: 0,
+      }));
+    }
+    notify(target ? `Deleted “${target.title}”` : 'Show deleted');
+  };
+
+  const handleDeleteTimer = (timerId: string) => {
+    const target = studio.timers.find((t) => t.id === timerId);
+    setStudio((prev) => ({
+      ...prev,
+      timers: prev.timers.filter((t) => t.id !== timerId),
+    }));
+    setLive((prev) =>
+      prev.activeTimer?.id === timerId ? { ...prev, activeTimer: null } : prev
+    );
+    notify(target ? `Deleted “${target.name}”` : 'Timer deleted');
   };
 
   const handleGoLiveScripture = (verses: ScriptureVerse[]) => {
@@ -910,13 +959,17 @@ function OperatorConsole() {
             <Settings className="h-3.5 w-3.5 text-[#E5A00D]" />
             <span className="hidden sm:inline">Save</span>
           </button>
-          <button
-            onClick={openOutputWindow}
+          <a
+            href={getViewUrl('output')}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={syncBeforePopOut}
+            title="Open separate Audience Output window (no operator UI)"
             className="flex items-center gap-1.5 h-8 px-3.5 rounded-md bg-[#E5A00D] hover:bg-[#F0AF24] text-[#0B0D11] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
           >
             <Tv className="h-3.5 w-3.5" />
             Output
-          </button>
+          </a>
         </div>
       </header>
 
@@ -1516,7 +1569,7 @@ function OperatorConsole() {
               onUpdateLogo={(logoText, logoSubtext) =>
                 setStudio((p) => ({ ...p, logoText, logoSubtext }))
               }
-              onOpenStageWindow={openStageWindow}
+              onOpenStageWindow={syncBeforePopOut}
               onExportBackup={handleExportBackup}
               onImportBackup={handleImportBackup}
             />
@@ -1597,8 +1650,8 @@ function OperatorConsole() {
             setDrawerTab('fx');
             setDrawerOpen(true);
           }}
-          onOpenOutputWindow={openOutputWindow}
-          onOpenStageWindow={openStageWindow}
+          onOpenOutputWindow={syncBeforePopOut}
+          onOpenStageWindow={syncBeforePopOut}
         />
       </div>
 
@@ -1620,6 +1673,7 @@ function OperatorConsole() {
           setConsoleTab('show');
         }}
         onAddShowToService={handleAddShowToService}
+        onDeleteShow={handleDeleteShow}
         onOpenNewShowModal={() => setNewShowModalOpen(true)}
         onApplyMediaBackground={handleApplyMediaBackground}
         onUploadMediaFiles={handleUploadMediaFiles}
@@ -1655,6 +1709,7 @@ function OperatorConsole() {
             ],
           }))
         }
+        onDeleteTimer={handleDeleteTimer}
         onApplyThemeToShow={handleApplyThemeToShow}
         onUpdateThemeStyle={handleUpdateThemeStyle}
         onResetThemeStyle={handleResetThemeStyle}

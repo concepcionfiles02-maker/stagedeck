@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Download, Monitor, Save, Send, Upload } from 'lucide-react';
 import type { LiveOutputState, StageConfig } from '../types';
+import { getViewUrl } from '../utils/sync';
 
 interface StageControlViewProps {
   live: LiveOutputState;
@@ -50,13 +51,16 @@ export const StageControlView: React.FC<StageControlViewProps> = ({
             Send live cues to speakers and musicians, customize the stage display, or back up your service.
           </p>
         </div>
-        <button
+        <a
+          href={getViewUrl('stage')}
+          target="_blank"
+          rel="noopener noreferrer"
           onClick={onOpenStageWindow}
           className="flex items-center gap-2 h-9 px-4 rounded-md bg-[#E5A00D] hover:bg-[#F0AF24] text-[#0B0D11] text-xs font-semibold transition-colors whitespace-nowrap"
         >
           <Monitor className="h-3.5 w-3.5" />
           Open Pop-Out Stage Monitor
-        </button>
+        </a>
       </div>
 
       {/* Live Stage Preview Mirror */}

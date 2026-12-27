@@ -81,13 +81,13 @@ export const OutputWindow: React.FC<OutputWindowProps> = ({ overrideLive, embedd
           overlay={live.activeOverlay}
           timer={live.activeTimer}
           animateMotion={!live.frozen}
-          className="max-h-screen max-w-full"
+          className="max-h-screen max-w-[177.78vh] w-full"
         />
       </div>
 
       {hintVisible && (
         <div className="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 rounded bg-black/75 border border-white/15 px-3 py-1.5 text-xs text-neutral-300">
-          Double-click anywhere to enter fullscreen projector mode
+          Double-click anywhere for fullscreen projector mode
         </div>
       )}
     </div>

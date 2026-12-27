@@ -57,6 +57,7 @@ interface DrawerPanelProps {
   activeShowThemeId: string | null;
   onSelectShow: (showId: string) => void;
   onAddShowToService: (showId: string) => void;
+  onDeleteShow: (showId: string) => void;
   onOpenNewShowModal: () => void;
   onApplyMediaBackground: (asset: MediaAsset) => void;
   onUploadMediaFiles: (files: FileList) => void;
@@ -68,6 +69,7 @@ interface DrawerPanelProps {
   onResetTimer: (timerId: string) => void;
   onToggleTimerOutput: (timerId: string) => void;
   onAddTimer: (name: string, mode: 'countdown' | 'countup', minutes: number) => void;
+  onDeleteTimer: (timerId: string) => void;
   onApplyThemeToShow: (themeId: string) => void;
   onUpdateThemeStyle: (themeId: string, patch: Partial<SlideStyle>) => void;
   onResetThemeStyle: (themeId: string) => void;
@@ -138,6 +140,7 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = ({
   activeShowThemeId,
   onSelectShow,
   onAddShowToService,
+  onDeleteShow,
   onOpenNewShowModal,
   onApplyMediaBackground,
   onUploadMediaFiles,
@@ -149,6 +152,7 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = ({
   onResetTimer,
   onToggleTimerOutput,
   onAddTimer,
+  onDeleteTimer,
   onApplyThemeToShow,
   onUpdateThemeStyle,
   onResetThemeStyle,
@@ -169,7 +173,14 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = ({
   const [newOverlayKind, setNewOverlayKind] = useState<'lower-third' | 'banner' | 'alert'>('lower-third');
   const [newTimerName, setNewTimerName] = useState('');
   const [newTimerMin, setNewTimerMin] = useState(5);
+  const [confirmDeleteShowId, setConfirmDeleteShowId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!confirmDeleteShowId) return;
+    const t = window.setTimeout(() => setConfirmDeleteShowId(null), 3000);
+    return () => window.clearTimeout(t);
+  }, [confirmDeleteShowId]);
 
   const anyTimerRunning = timers.some((t) => t.running);
   useEffect(() => {
@@ -293,30 +304,53 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = ({
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
-                {filteredShows.map((show) => (
-                  <div
-                    key={show.id}
-                    className="group flex items-center justify-between gap-2 p-2.5 rounded-md bg-[#171B23] hover:bg-[#1E232E] border border-white/[0.07] transition-colors"
-                  >
-                    <button
-                      onClick={() => onSelectShow(show.id)}
-                      className="flex-1 min-w-0 text-left"
+                {filteredShows.map((show) => {
+                  const armed = confirmDeleteShowId === show.id;
+                  return (
+                    <div
+                      key={show.id}
+                      className="group flex items-center justify-between gap-1.5 p-2.5 rounded-md bg-[#171B23] hover:bg-[#1E232E] border border-white/[0.07] transition-colors"
                     >
-                      <div className="text-xs font-semibold text-white truncate">{show.title}</div>
-                      <div className="text-[11px] text-neutral-400 truncate mt-0.5 tabular-nums">
-                        {show.category} · {show.slides.length} slides
-                        {show.key ? ` · Key ${show.key}` : ''}
-                      </div>
-                    </button>
-                    <button
-                      onClick={() => onAddShowToService(show.id)}
-                      title="Add to active service order"
-                      className="h-7 px-2 rounded bg-white/[0.06] hover:bg-[#E5A00D] hover:text-[#0B0D11] text-[11px] font-medium text-neutral-300 transition-colors shrink-0"
-                    >
-                      + Cue
-                    </button>
-                  </div>
-                ))}
+                      <button
+                        onClick={() => onSelectShow(show.id)}
+                        className="flex-1 min-w-0 text-left"
+                      >
+                        <div className="text-xs font-semibold text-white truncate">{show.title}</div>
+                        <div className="text-[11px] text-neutral-400 truncate mt-0.5 tabular-nums">
+                          {show.category} · {show.slides.length} slides
+                          {show.key ? ` · Key ${show.key}` : ''}
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => onAddShowToService(show.id)}
+                        title="Add to active lineup"
+                        className="h-7 px-2 rounded bg-white/[0.06] hover:bg-[#E5A00D] hover:text-[#0B0D11] text-[11px] font-medium text-neutral-300 transition-colors shrink-0"
+                      >
+                        + Cue
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (armed) {
+                            onDeleteShow(show.id);
+                            setConfirmDeleteShowId(null);
+                          } else {
+                            setConfirmDeleteShowId(show.id);
+                          }
+                        }}
+                        title={armed ? 'Click again to delete permanently' : `Delete “${show.title}”`}
+                        aria-label={`Delete ${show.title}`}
+                        className={`h-7 px-1.5 rounded flex items-center justify-center transition-colors shrink-0 ${
+                          armed
+                            ? 'bg-[#E5484D] text-white text-[10px] font-semibold px-2'
+                            : 'text-neutral-500 hover:text-[#E5484D] hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        {armed ? 'Del?' : <Trash2 className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -484,15 +518,17 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = ({
                         </span>
                       </div>
                     </button>
-                    {asset.isUserUpload && (
-                      <button
-                        onClick={() => onDeleteMedia(asset.id)}
-                        title="Remove uploaded media"
-                        className="absolute top-1.5 right-1.5 p-1 rounded bg-black/75 text-neutral-300 hover:text-[#E5484D] opacity-0 group-hover:opacity-100 transition-opacity"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    )}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteMedia(asset.id);
+                      }}
+                      title={`Delete “${asset.name}”`}
+                      aria-label={`Delete ${asset.name}`}
+                      className="absolute top-1.5 right-1.5 p-1 rounded bg-black/75 text-neutral-300 hover:bg-[#E5484D] hover:text-white opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -676,6 +712,14 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = ({
                           }`}
                         >
                           {tm.showOnOutput ? 'On Screen' : 'Pin Output'}
+                        </button>
+                        <button
+                          onClick={() => onDeleteTimer(tm.id)}
+                          title={`Delete “${tm.name}”`}
+                          aria-label={`Delete ${tm.name}`}
+                          className="h-7 w-7 flex items-center justify-center rounded bg-white/[0.06] hover:bg-[#E5484D]/20 text-neutral-400 hover:text-[#E5484D] transition-colors shrink-0"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>

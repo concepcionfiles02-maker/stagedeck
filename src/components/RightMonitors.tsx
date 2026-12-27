@@ -27,6 +27,7 @@ import type {
   TransitionType,
 } from '../types';
 import { EASING_OPTIONS, TRANSITION_OPTIONS } from '../utils/transitions';
+import { getViewUrl } from '../utils/sync';
 import { SlideCanvas } from './SlideCanvas';
 
 interface RightMonitorsProps {
@@ -141,14 +142,17 @@ export const RightMonitors: React.FC<RightMonitorsProps> = ({
             >
               <Grid2x2 className="h-3.5 w-3.5" />
             </button>
-            <button
+            <a
+              href={getViewUrl('output')}
+              target="_blank"
+              rel="noopener noreferrer"
               onClick={onOpenOutputWindow}
-              title="Open Audience Output window"
+              title="Open separate Audience Output window"
               className="flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium text-neutral-300 bg-white/[0.06] hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
             >
               <Tv className="h-3 w-3" />
               Pop Out
-            </button>
+            </a>
           </div>
         </div>
 
@@ -509,13 +513,16 @@ export const RightMonitors: React.FC<RightMonitorsProps> = ({
 
       {/* Secondary Screen Actions */}
       <div className="p-3.5 mt-auto">
-        <button
+        <a
+          href={getViewUrl('stage')}
+          target="_blank"
+          rel="noopener noreferrer"
           onClick={onOpenStageWindow}
           className="w-full flex items-center justify-center gap-2 h-9 rounded-md bg-[#171B23] hover:bg-[#1E232E] border border-white/[0.09] text-xs font-medium text-neutral-200 transition-colors whitespace-nowrap"
         >
           <Monitor className="h-3.5 w-3.5 text-[#E5A00D]" />
           Open Stage Monitor
-        </button>
+        </a>
       </div>
     </aside>
   );
